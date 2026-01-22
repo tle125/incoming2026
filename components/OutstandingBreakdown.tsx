@@ -45,38 +45,45 @@ export const OutstandingBreakdown: React.FC<OutstandingBreakdownProps> = ({ item
   // --- Calculation Logic ---
   const { rows, grandTotal } = useMemo(() => {
       const map = new Map<string, GroupedRow>();
-      let totalCount = 0;
+      // ใช้ Set เพื่อเก็บ unique trip key (ทะเบียน+เอกสาร)
+      const uniqueTripsByGroup = new Map<string, Set<string>>();
+      let totalTripCount = 0;
       let totalWeight = 0;
 
       items.forEach(item => {
-          // Strict Filter: Status MUST be Pending (N)
-          // Note: item.calculated_status is used to determine if it is effectively outstanding in the app
           if (item.calculated_status !== Status.PENDING) return;
 
           const vendor = item.vendor_account || 'Unknown Vendor';
           const pLabel = getProductLabel(item.short_text);
           const tLabel = getTransportLabel(item.remark_2);
           const weight = item.gr_weight || 0;
+          const register = item.register || '-';
+          const incomingDoc = item.incoming_document || '-';
 
-          // Unique Key for Grouping: Vendor + Product + Transport
-          // This ensures that if a vendor has both Truck and Ship, they appear as separate rows
-          const key = `${vendor}||${pLabel}||${tLabel}`;
+          // Key สำหรับ group table
+          const groupKey = `${vendor}||${pLabel}||${tLabel}`;
+          // Key สำหรับ trip (ทะเบียน+เอกสาร)
+          const tripKey = `${register}||${incomingDoc}`;
 
-          if (!map.has(key)) {
-              map.set(key, {
+          if (!map.has(groupKey)) {
+              map.set(groupKey, {
                   vendor,
                   productType: pLabel,
                   transportType: tLabel,
                   count: 0,
                   weight: 0
               });
+              uniqueTripsByGroup.set(groupKey, new Set());
           }
 
-          const entry = map.get(key)!;
-          entry.count += 1;
-          entry.weight += weight;
-          
-          totalCount += 1;
+          // เพิ่ม tripKey เฉพาะถ้ายังไม่เคยนับใน group นี้
+          const tripSet = uniqueTripsByGroup.get(groupKey)!;
+          if (!tripSet.has(tripKey)) {
+              tripSet.add(tripKey);
+              map.get(groupKey)!.count += 1;
+              totalTripCount += 1;
+          }
+          map.get(groupKey)!.weight += weight;
           totalWeight += weight;
       });
 
@@ -87,9 +94,9 @@ export const OutstandingBreakdown: React.FC<OutstandingBreakdownProps> = ({ item
           return a.transportType.localeCompare(b.transportType);
       });
 
-      return { 
-          rows: sortedRows, 
-          grandTotal: { count: totalCount, weight: totalWeight } 
+      return {
+          rows: sortedRows,
+          grandTotal: { count: totalTripCount, weight: totalWeight }
       };
   }, [items, t]);
 
