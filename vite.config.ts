@@ -8,6 +8,6 @@ export default defineConfig({
   // ไม่ว่าจะอยู่ sub-path ไหน
   base: './',
   build: {
-    outDir: './',
+    outDir: 'dist',
   },
 });
